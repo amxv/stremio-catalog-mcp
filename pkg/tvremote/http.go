@@ -18,7 +18,7 @@ var setupAssets embed.FS
 // PublicHandler exposes only the narrowly scoped, rate-limited pairing and
 // authenticated token-rotation routes, plus a separate authenticated owner
 // setup UI. It never accepts an open/play command. Sending titles requires
-// the private MCP key via tv_open_title.
+// a keymaster-authenticated MCP call to tv_open_title.
 func PublicHandler(service *Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

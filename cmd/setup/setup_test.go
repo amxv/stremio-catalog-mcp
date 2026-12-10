@@ -16,7 +16,7 @@ import (
 
 func TestDryRunDoesNotWriteFiles(t *testing.T) {
 	root := t.TempDir()
-	options, err := parseSettings([]string{"--project", "my-catalog"}, root)
+	options, err := parseSettings([]string{"--project", "my-catalog", "--keymaster-issuer", "https://api.keymaster.example.com"}, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestConfigRejectsBadNamesAndOrigins(t *testing.T) {
 }
 
 func TestExistingRedisConfigPlan(t *testing.T) {
-	options, err := parseSettings([]string{"--project", "private-catalog", "--redis-mode", "existing", "--redis-rest-url", "https://db.vendor.example/api", "--stremio-browser"}, t.TempDir())
+	options, err := parseSettings([]string{"--project", "private-catalog", "--redis-mode", "existing", "--redis-rest-url", "https://db.vendor.example/api", "--stremio-browser", "--keymaster-issuer", "https://api.keymaster.example.com"}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,9 +125,8 @@ func TestExistingRESTProbeAndFingerprint(t *testing.T) {
 
 func TestPrivateConnectionKeysAndNoOverwrite(t *testing.T) {
 	root := t.TempDir()
-	api, _ := newToken()
 	feed, _ := newToken()
-	keys := connectionKeys{Project: "catalog", DatabaseID: "db-example", BaseURL: "https://catalog.vercel.app", MCPKey: api, StremioKey: feed}
+	keys := connectionKeys{Project: "catalog", DatabaseID: "db-example", BaseURL: "https://catalog.vercel.app", StremioKey: feed}
 	if err := saveKeys(root, keys); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +141,7 @@ func TestPrivateConnectionKeysAndNoOverwrite(t *testing.T) {
 	if err := saveKeys(root, keys); err == nil {
 		t.Fatal("overwrote local connection keys")
 	}
-	if !strings.Contains(mcpURL(keys), "/mcp?key="+api) {
+	if mcpURL(keys) != "https://catalog.vercel.app/mcp" {
 		t.Fatal("wrong MCP URL")
 	}
 }
@@ -306,6 +305,7 @@ esac
 	settings := settings{
 		project: "mock-catalog", database: "demo-redis", region: "us-east-1",
 		baseURL: "https://mock-catalog.vercel.app", noGit: true, apply: true, yes: true,
+		keymasterIssuer: "https://api.keymaster.example.com", keymasterOwner: "owner",
 	}
 	var copied string
 	upstash := func(email, key string) upstashClient {
@@ -329,11 +329,11 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), keys.MCPKey) || strings.Contains(string(data), keys.StremioKey) || strings.Contains(string(data), "redis-rest-secret") {
+	if strings.Contains(string(data), keys.StremioKey) || strings.Contains(string(data), "redis-rest-secret") {
 		t.Fatal("mock deployment logged a credential")
 	}
-	if strings.Count(string(data), "env add") != 5 {
-		t.Fatalf("expected 5 production variables, calls: %s", data)
+	if strings.Count(string(data), "env add") != 7 {
+		t.Fatalf("expected 7 production variables, calls: %s", data)
 	}
 
 	// Second run: the project and database already exist, all env vars are
@@ -345,7 +345,7 @@ esac
 			Target []string `json:"target"`
 		} `json:"envs"`
 	}{}
-	for _, key := range []string{"MCP_API_KEY", "STREMIO_FEED_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PUBLIC_BASE_URL"} {
+	for _, key := range []string{"KEYMASTER_ISSUER", "MCP_RESOURCE_URL", "KEYMASTER_OWNER_SUBJECT", "STREMIO_FEED_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PUBLIC_BASE_URL"} {
 		existing.Envs = append(existing.Envs, struct {
 			Key    string   `json:"key"`
 			Target []string `json:"target"`
@@ -366,7 +366,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(data), "env add") != 5 || strings.Count(string(data), "project create") != 1 {
+	if strings.Count(string(data), "env add") != 7 || strings.Count(string(data), "project create") != 1 {
 		t.Fatal("repeated provisioning during idempotent rerun")
 	}
 }
@@ -434,7 +434,7 @@ esac
 	if err := os.WriteFile(tokenFile, []byte("private-token"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config := settings{project: "my-catalog", redisMode: "existing", redisURLFile: urlFile, redisTokenFile: tokenFile, baseURL: "https://my-catalog.vercel.app", noGit: true, apply: true, yes: true}
+	config := settings{project: "my-catalog", redisMode: "existing", redisURLFile: urlFile, redisTokenFile: tokenFile, baseURL: "https://my-catalog.vercel.app", noGit: true, apply: true, yes: true, keymasterIssuer: "https://api.keymaster.example.com", keymasterOwner: "owner"}
 	noDeveloperAPI := func(_, _ string) upstashClient {
 		t.Fatal("Developer API must not be used for existing Redis mode")
 		return upstashClient{}
@@ -452,11 +452,11 @@ esac
 		t.Fatal("existing Redis setup receipt or clipboard is inconsistent")
 	}
 	firstLog, _ := os.ReadFile(log)
-	if strings.Contains(string(firstLog), "private-token") || strings.Contains(string(firstLog), keys.MCPKey) || strings.Contains(string(firstLog), srv.URL) {
+	if strings.Contains(string(firstLog), "private-token") || strings.Contains(string(firstLog), srv.URL) {
 		t.Fatal("Vercel command log exposed secrets")
 	}
-	if strings.Count(string(firstLog), "env add") != 5 {
-		t.Fatalf("expected 5 private config values, log: %s", firstLog)
+	if strings.Count(string(firstLog), "env add") != 7 {
+		t.Fatalf("expected 7 config values, log: %s", firstLog)
 	}
 	// Rerunning reuses keys, does not provision databases or create extra envs.
 	var all struct {
@@ -465,7 +465,7 @@ esac
 			Target []string `json:"target"`
 		} `json:"envs"`
 	}
-	for _, name := range []string{"MCP_API_KEY", "STREMIO_FEED_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PUBLIC_BASE_URL"} {
+	for _, name := range []string{"KEYMASTER_ISSUER", "MCP_RESOURCE_URL", "KEYMASTER_OWNER_SUBJECT", "STREMIO_FEED_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PUBLIC_BASE_URL"} {
 		all.Envs = append(all.Envs, struct {
 			Key    string   `json:"key"`
 			Target []string `json:"target"`
@@ -483,7 +483,7 @@ esac
 		t.Fatal("rerun rotated connection keys")
 	}
 	secondLog, _ := os.ReadFile(log)
-	if strings.Count(string(secondLog), "env add") != 5 {
+	if strings.Count(string(secondLog), "env add") != 7 {
 		t.Fatal("rerun re-created secrets")
 	}
 	// A different token means a different credential fingerprint; refuse rebinding.

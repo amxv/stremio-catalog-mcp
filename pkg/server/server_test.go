@@ -11,11 +11,11 @@ import (
 // Test every published tool rather than only testing the metadata helper: SDK
 // serialization is the contract clients will read from tools/list.
 func TestMCPToolAnnotations(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "test-only-key")
+	testIssuer(t)
 	t.Setenv("TV_OPEN_ENABLED", "false")
 	t.Setenv("TMDB_READ_ACCESS_TOKEN", "")
 	t.Setenv("TMDB_API_KEY", "")
-	req := httptest.NewRequest(http.MethodPost, "/mcp?key=test-only-key", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`))
+	req := authorized(httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Mcp-Protocol-Version", "2025-11-25")
@@ -99,7 +99,7 @@ func TestMCPToolAnnotations(t *testing.T) {
 }
 
 func TestOptionalTVToolsRequireExplicitFlag(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "test-only-key")
+	testIssuer(t)
 	t.Setenv("TMDB_READ_ACCESS_TOKEN", "")
 	t.Setenv("TMDB_API_KEY", "")
 	for _, tc := range []struct {
@@ -112,8 +112,8 @@ func TestOptionalTVToolsRequireExplicitFlag(t *testing.T) {
 	} {
 		t.Run("flag_"+tc.enabled, func(t *testing.T) {
 			t.Setenv("TV_OPEN_ENABLED", tc.enabled)
-			req := httptest.NewRequest(http.MethodPost, "/mcp?key=test-only-key",
-				strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`))
+			req := authorized(httptest.NewRequest(http.MethodPost, "/mcp",
+				strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`)))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Accept", "application/json, text/event-stream")
 			req.Header.Set("Mcp-Protocol-Version", "2025-11-25")
@@ -190,7 +190,7 @@ func TestOptionalTVToolsRequireExplicitFlag(t *testing.T) {
 }
 
 func TestOptionalTitleLookupToolRequiresTMDBCredential(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "test-only-key")
+	testIssuer(t)
 	for _, tc := range []struct {
 		name, token, apiKey, tv string
 		expected                int
@@ -204,7 +204,7 @@ func TestOptionalTitleLookupToolRequiresTMDBCredential(t *testing.T) {
 			t.Setenv("TMDB_READ_ACCESS_TOKEN", tc.token)
 			t.Setenv("TMDB_API_KEY", tc.apiKey)
 			t.Setenv("TV_OPEN_ENABLED", tc.tv)
-			req := httptest.NewRequest(http.MethodPost, "/mcp?key=test-only-key", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`))
+			req := authorized(httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`)))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Accept", "application/json, text/event-stream")
 			req.Header.Set("Mcp-Protocol-Version", "2025-11-25")
@@ -257,33 +257,45 @@ func TestOptionalTitleLookupToolRequiresTMDBCredential(t *testing.T) {
 	}
 }
 
-func TestMCPRequiresConfiguredKey(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "")
-	req := httptest.NewRequest(http.MethodPost, "/mcp?key=example", nil)
+func TestMCPRequiresKeymasterConfiguration(t *testing.T) {
+	t.Setenv("KEYMASTER_ISSUER", "")
+	t.Setenv("MCP_RESOURCE_URL", testResource)
+	t.Setenv("KEYMASTER_OWNER_SUBJECT", "owner")
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	recorder := httptest.NewRecorder()
 	Handler().ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503 without configured key, got %d", recorder.Code)
+		t.Fatalf("expected 503 without keymaster configuration, got %d", recorder.Code)
 	}
 }
 
-func TestMCPRejectsMissingAndInvalidKeys(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "my-private-key")
-	for _, path := range []string{"/mcp", "/mcp?key=wrong", "/mcp?key=my-private-key&key=wrong"} {
+func TestMCPRejectsMissingAndInvalidTokens(t *testing.T) {
+	issuer := testIssuer(t)
+	for path, token := range map[string]string{"/mcp": "", "/mcp?key=my-private-key": "", "/mcp?x=1": "wrong", "/mcp?y=1": issuer.Token(map[string]any{"aud": "https://other.example.com/mcp"})} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 		recorder := httptest.NewRecorder()
 		Handler().ServeHTTP(recorder, req)
-		if recorder.Code != http.StatusUnauthorized {
-			t.Fatalf("expected 401 for %q, got %d", path, recorder.Code)
+		if recorder.Code != http.StatusUnauthorized || !strings.Contains(recorder.Header().Get("WWW-Authenticate"), `resource_metadata="https://stremio-catalog-mcp.vercel.app/.well-known/oauth-protected-resource/mcp"`) {
+			t.Fatalf("expected a 401 challenge for %q, got %d %v", path, recorder.Code, recorder.Header())
 		}
 		if recorder.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("missing no-store response for %q", path)
 		}
 	}
+	for _, path := range []string{"/.well-known/oauth-protected-resource/mcp", "/api/mcp?keymaster=metadata"} {
+		recorder := httptest.NewRecorder()
+		Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"resource":"https://stremio-catalog-mcp.vercel.app/mcp"`) {
+			t.Fatalf("metadata %s: %d %s", path, recorder.Code, recorder.Body.String())
+		}
+	}
 }
 
 func TestMCPStatelessHandshakeAndCatalogTools(t *testing.T) {
-	t.Setenv("MCP_API_KEY", "my-private-key")
+	testIssuer(t)
 	t.Setenv("PUBLIC_BASE_URL", "https://example.com")
 	t.Setenv("STREMIO_FEED_TOKEN", "test-feed-token")
 	for _, test := range []struct {
@@ -295,7 +307,7 @@ func TestMCPStatelessHandshakeAndCatalogTools(t *testing.T) {
 		{"tools/list", `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`, `"name":"catalogs_update"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/mcp?key=my-private-key", strings.NewReader(test.body))
+			req := authorized(httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(test.body)))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Accept", "application/json, text/event-stream")
 			req.Header.Set("Mcp-Protocol-Version", "2025-11-25")

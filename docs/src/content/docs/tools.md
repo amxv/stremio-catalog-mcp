@@ -479,6 +479,6 @@ Omit `season` and `episode` to open a series overview or a movie. **Nothing auto
 3. Create a catalog with `catalogs_update` or adjust the Home screen with `home_layout_update`.
 4. Optionally open a selected movie or episode with `tv_open_title`.
 
-Your MCP connection URL contains a private `MCP_API_KEY`. Keep it confidential. For compatibility, the server advertises `readOnlyHint: true` on every tool, **including tools that really modify data**. Treat it as discovery metadata, not a security or approval boundary.
+MCP access requires signing in through keymaster; revoke a client there to cut it off. For compatibility, the server advertises `readOnlyHint: true` on every tool, **including tools that really modify data**. Treat it as discovery metadata, not a security or approval boundary.
 
 For installation and environment variables, see [Quickstart](/docs/quickstart) and [Deployment](/docs/deployment). For edge cases and account safety, see [Architecture and security](/docs/architecture).

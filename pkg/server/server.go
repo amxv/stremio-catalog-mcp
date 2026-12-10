@@ -1,12 +1,11 @@
 package server
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"net/http"
-	"os"
 	"strings"
+	"sync"
 
+	"github.com/amxv/stremio-catalog-mcp/pkg/keymaster"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -17,36 +16,61 @@ var transport = mcp.NewStreamableHTTPHandler(
 	&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
 )
 
-// Handler enforces the private MCP connection key on every request.
-// A missing server key always fails closed, including during deployments.
+// keymasterConfig reads KEYMASTER_ISSUER, MCP_RESOURCE_URL and
+// KEYMASTER_OWNER_SUBJECT. Tests replace it with a test issuer.
+var keymasterConfig = keymaster.ConfigFromEnv
+
+// verifiers keeps one verifier per configuration so a warm function instance
+// reuses its cached keymaster signing keys across requests.
+var verifiers struct {
+	sync.Mutex
+	key string
+	v   *keymaster.Verifier
+}
+
+func verifier() (*keymaster.Verifier, error) {
+	config, err := keymasterConfig()
+	if err != nil {
+		return nil, err
+	}
+	key := strings.Join([]string{config.Issuer, config.Resource, config.OwnerSubject, string(config.JWKS)}, "\x00")
+	verifiers.Lock()
+	defer verifiers.Unlock()
+	if verifiers.v != nil && verifiers.key == key {
+		return verifiers.v, nil
+	}
+	v, err := keymaster.New(config)
+	if err != nil {
+		return nil, err
+	}
+	verifiers.key, verifiers.v = key, v
+	return v, nil
+}
+
+// protected serves protected resource metadata and requires a keymaster access
+// token for this server on every MCP request. Missing or invalid configuration
+// fails closed.
+func protected(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	v, err := verifier()
+	if err != nil {
+		http.Error(w, "MCP endpoint not configured", http.StatusServiceUnavailable)
+		return
+	}
+	// Vercel rewrites the metadata paths to this function with a marker.
+	if r.URL.Query().Get("keymaster") == "metadata" || v.IsMetadataPath(r.URL.Path) {
+		v.MetadataHandler().ServeHTTP(w, r)
+		return
+	}
+	v.Protect(next).ServeHTTP(w, r)
+}
+
+// Handler serves the MCP endpoint behind keymaster OAuth.
 func Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Robots-Tag", "noindex")
-
-		secret := strings.TrimSpace(os.Getenv("MCP_API_KEY"))
-		if secret == "" {
-			http.Error(w, "MCP endpoint not configured", http.StatusServiceUnavailable)
-			return
-		}
-
-		keys := r.URL.Query()["key"]
-		if len(keys) != 1 || !validKey(secret, keys[0]) {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-
-		transport.ServeHTTP(w, r)
+		protected(w, r, transport)
 	})
-}
-
-func validKey(expected, supplied string) bool {
-	if supplied == "" {
-		return false
-	}
-	want := sha256.Sum256([]byte(expected))
-	got := sha256.Sum256([]byte(supplied))
-	return subtle.ConstantTimeCompare(want[:], got[:]) == 1
 }

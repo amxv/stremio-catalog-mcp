@@ -35,6 +35,8 @@ type settings struct {
 	copyOnly              bool
 	noGit                 bool
 	noDeploy              bool
+	keymasterIssuer       string
+	keymasterOwner        string
 }
 
 var simpleName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
@@ -63,6 +65,8 @@ func parseSettings(args []string, root string) (settings, error) {
 	f.BoolVar(&cfg.copyOnly, "copy-url", false, "copy the saved authenticated MCP URL to the clipboard")
 	f.BoolVar(&cfg.noGit, "no-git-connect", false, "skip connecting GitHub for future deployments")
 	f.BoolVar(&cfg.noDeploy, "no-deploy", false, "configure services and secrets but skip the initial production deployment")
+	f.StringVar(&cfg.keymasterIssuer, "keymaster-issuer", "", "your keymaster authorization server origin, for example https://api.keymaster.example.com")
+	f.StringVar(&cfg.keymasterOwner, "keymaster-owner", "owner", "the owner subject configured in keymaster")
 	if err := f.Parse(args); err != nil {
 		return settings{}, err
 	}
@@ -111,6 +115,12 @@ func parseSettings(args []string, root string) (settings, error) {
 	if err := validateBaseURL(cfg.baseURL); err != nil {
 		return settings{}, err
 	}
+	if err := validateBaseURL(cfg.keymasterIssuer); err != nil {
+		return settings{}, errors.New("--keymaster-issuer must be your keymaster HTTPS origin")
+	}
+	if cfg.keymasterOwner == "" || strings.ContainsAny(cfg.keymasterOwner, " \t\r\n,") {
+		return settings{}, errors.New("--keymaster-owner must be the owner subject configured in keymaster")
+	}
 	return cfg, nil
 }
 
@@ -131,13 +141,14 @@ func printPlan(c settings) {
 	} else {
 		fmt.Printf("  Upstash Redis: %s, FREE, %s, TLS on, eviction off\n", c.database, c.region)
 	}
-	fmt.Println("  Secrets: distinct MCP/feed tokens, private Redis REST credentials")
+	fmt.Printf("  MCP sign-in: OAuth through keymaster at %s (owner %s)\n", c.keymasterIssuer, c.keymasterOwner)
+	fmt.Println("  Secrets: Stremio feed token, private Redis REST credentials")
 	if c.stremioBrowser || c.stremioBrowserSession != "" {
 		fmt.Println("  Stremio: human logs in through Agent Browser; agent captures session privately")
 	} else {
 		fmt.Println("  Optional: Stremio account session for automatic new-row syncing")
 	}
-	fmt.Println("  Output: production deployment and secret MCP URL copied to clipboard")
+	fmt.Println("  Output: production deployment and MCP URL copied to clipboard")
 	fmt.Println("  Existing resources: detected and reused; no paid upgrades or secret rotation")
 	if !c.apply {
 		fmt.Println("Run with --apply to provision after human approval.")
@@ -186,7 +197,7 @@ func execute(ctx context.Context, root string, cfg settings) error {
 		if err := copyURL(mcpURL(keys)); err != nil {
 			return err
 		}
-		fmt.Println("Authenticated MCP URL copied to clipboard. The secret was not printed.")
+		fmt.Println("MCP URL copied to clipboard.")
 		return nil
 	}
 	printPlan(cfg)
@@ -248,7 +259,7 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 	if err != nil {
 		return err
 	}
-	if !found && (env["MCP_API_KEY"] || env["STREMIO_FEED_TOKEN"] || env["UPSTASH_REDIS_REST_URL"] || env["UPSTASH_REDIS_REST_TOKEN"] || env["PUBLIC_BASE_URL"]) {
+	if !found && (env["MCP_RESOURCE_URL"] || env["STREMIO_FEED_TOKEN"] || env["UPSTASH_REDIS_REST_URL"] || env["UPSTASH_REDIS_REST_TOKEN"] || env["PUBLIC_BASE_URL"]) {
 		return errors.New("existing project has production configuration but no local key receipt. Refusing to mix credentials or overwrite them; recover the original setup or choose a fresh Vercel project")
 	}
 
@@ -303,10 +314,6 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 	}
 	if !found {
 		keys = connectionKeys{Project: cfg.project, DatabaseID: redisID, BaseURL: cfg.baseURL}
-		keys.MCPKey, err = newToken()
-		if err != nil {
-			return err
-		}
 		keys.StremioKey, err = newToken()
 		if err != nil {
 			return err
@@ -323,7 +330,9 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 		value  string
 		secret bool
 	}{
-		{"MCP_API_KEY", keys.MCPKey, true},
+		{"KEYMASTER_ISSUER", cfg.keymasterIssuer, false},
+		{"MCP_RESOURCE_URL", mcpURL(keys), false},
+		{"KEYMASTER_OWNER_SUBJECT", cfg.keymasterOwner, false},
 		{"STREMIO_FEED_TOKEN", keys.StremioKey, true},
 		{"UPSTASH_REDIS_REST_URL", restURL, true},
 		{"UPSTASH_REDIS_REST_TOKEN", restToken, true},
@@ -368,14 +377,15 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 		}
 	}
 
-	fmt.Println("5/5 Copying your authenticated MCP connection URL...")
+	fmt.Println("5/5 Copying your MCP connection URL...")
 	if err := clipboard(mcpURL(keys)); err != nil {
 		fmt.Fprintln(os.Stderr, "   Clipboard unavailable:", err)
 		fmt.Fprintln(os.Stderr, "   An authorized local agent can run `go run ./cmd/setup --copy-url` in a desktop session.")
 	} else {
-		fmt.Println("   Authenticated MCP URL copied to clipboard (never printed).")
+		fmt.Println("   MCP URL copied to clipboard.")
 	}
-	fmt.Println("Setup complete. Human: ChatGPT → Plugins → Create custom MCP server → No authentication → Name → Add as plugin.")
+	fmt.Printf("Add %s to keymaster's KEYMASTER_RESOURCES_JSON and redeploy keymaster.\n", mcpURL(keys))
+	fmt.Println("Setup complete. Human: ChatGPT → Plugins → Create custom MCP server → OAuth → Name → Add as plugin.")
 	if cfg.noDeploy {
 		fmt.Println("Note: production deployment was skipped; deploy before adding the MCP plugin.")
 	}

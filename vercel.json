@@ -18,7 +18,9 @@
     { "source": "/stremio/:token/manifest.json", "destination": "/api/mcp?token=:token&resource=manifest" },
     { "source": "/stremio/:token/catalog/:type/:id.json", "destination": "/api/mcp?token=:token&resource=catalog&type=:type&id=:id" },
     { "source": "/stremio/:token/:version/manifest.json", "destination": "/api/mcp?token=:token&resource=manifest" },
-    { "source": "/stremio/:token/:version/catalog/:type/:id.json", "destination": "/api/mcp?token=:token&resource=catalog&type=:type&id=:id" }
+    { "source": "/stremio/:token/:version/catalog/:type/:id.json", "destination": "/api/mcp?token=:token&resource=catalog&type=:type&id=:id" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/mcp?keymaster=metadata" },
+    { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "/api/mcp?keymaster=metadata" }
   ],
   "git": {
     "deploymentEnabled": false

@@ -89,7 +89,9 @@ Identify the project's actual, **verified HTTPS** production domain, often `http
 
 | Variable | Purpose |
 | --- | --- |
-| `MCP_API_KEY` | New random secret for MCP write access. |
+| `KEYMASTER_ISSUER` | Your keymaster authorization server origin. MCP clients sign in there. |
+| `MCP_RESOURCE_URL` | This API's MCP URL, `https://YOUR_VERIFIED_API_HOST/mcp`. Also add it to keymaster's `KEYMASTER_RESOURCES_JSON`. |
+| `KEYMASTER_OWNER_SUBJECT` | The owner subject configured in keymaster. |
 | `STREMIO_FEED_TOKEN` | Different random secret for Stremio catalog reads. |
 | `UPSTASH_REDIS_REST_URL` | Redis HTTPS REST endpoint. |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis REST bearer token. |
@@ -97,17 +99,19 @@ Identify the project's actual, **verified HTTPS** production domain, often `http
 | `STREMIO_AUTH_KEY` | Recommended Stremio session for adding/renaming/removing rows across devices. |
 | `TMDB_READ_ACCESS_TOKEN` | Optional TMDB read token that enables `title_lookup`; `TMDB_API_KEY` also works. |
 
-The agent can generate the **two independent 32-byte application keys** using `openssl rand -hex 32`, store them temporarily in owner-only files (or a password manager), and send private values to Vercel over **stdin**. For example:
+The three keymaster variables are not secrets. The agent can generate the **32-byte feed token** using `openssl rand -hex 32`, store them temporarily in owner-only files (or a password manager), and send private values to Vercel over **stdin**. For example:
 
 ```bash
 vercel env add UPSTASH_REDIS_REST_URL --environment production --sensitive --yes < /private/secrets/REDIS_REST_URL
 vercel env add UPSTASH_REDIS_REST_TOKEN --environment production --sensitive --yes < /private/secrets/REDIS_REST_TOKEN
-vercel env add MCP_API_KEY --environment production --sensitive --yes < /private/secrets/MCP_API_KEY
 vercel env add STREMIO_FEED_TOKEN --environment production --sensitive --yes < /private/secrets/STREMIO_FEED_TOKEN
 printf '%s' 'https://YOUR_VERIFIED_API_HOST' | vercel env add PUBLIC_BASE_URL --environment production --no-sensitive --yes
+printf '%s' 'https://YOUR_KEYMASTER_HOST' | vercel env add KEYMASTER_ISSUER --environment production --no-sensitive --yes
+printf '%s' 'https://YOUR_VERIFIED_API_HOST/mcp' | vercel env add MCP_RESOURCE_URL --environment production --no-sensitive --yes
+printf '%s' 'owner' | vercel env add KEYMASTER_OWNER_SUBJECT --environment production --no-sensitive --yes
 ```
 
-Generate and secure the files before those commands. `vercel env ls production` lets an agent see which variables already exist; **do not overwrite production secrets automatically**. Never use the Upstash REST token as the MCP key. Protect a recovery copy of the generated MCP key because production secrets may not be readable back later.
+Generate and secure the files before those commands. `vercel env ls production` lets an agent see which variables already exist; **do not overwrite production secrets automatically**. Never reuse the Upstash REST token as the feed token.
 
 ### 4 · Connect Stremio via Agent Browser
 
@@ -153,17 +157,17 @@ Without `STREMIO_AUTH_KEY`, individual existing catalog rows can still be update
 vercel --prod --yes
 ```
 
-Check the deployment is Ready and HTTPS is valid. Assemble the full private URL from the verified project domain and generated MCP key, then **copy it to the human's clipboard without printing it** (for example, `pbcopy`, `Set-Clipboard`, or `wl-copy`). Save it in the human's password manager if needed:
+Check the deployment is Ready and HTTPS is valid, and that keymaster lists the MCP URL in `KEYMASTER_RESOURCES_JSON`. The MCP URL contains no secret:
 
 ```text
-https://YOUR_VERIFIED_API_HOST/mcp?key=YOUR_PRIVATE_MCP_KEY
+https://YOUR_VERIFIED_API_HOST/mcp
 ```
 
-The human opens **ChatGPT → Plugins → Create custom MCP server → No authentication → Name → Add as plugin** and pastes the entire URL. *No authentication* means no separate OAuth flow; the URL still contains a secret write key.
+The human opens **ChatGPT → Plugins → Create custom MCP server → OAuth → Name → Add as plugin**, pastes the URL, and approves the connection on keymaster with a passkey.
 
 ## Verify and troubleshoot
 
-Run `make check`. The unauthenticated `/mcp` endpoint should return **HTTP 401**. Authenticated `tools/list` should expose **five core tools**, one more for each optional feature enabled (`title_lookup` via TMDB and `tv_open_title` via [Android TV](/docs/tv-remote)), or **seven with both**. Verify the private Stremio manifest advertises `catalog` without streams. Create a temporary catalog, then delete it after confirming the original streaming add-ons remain installed. `watch_history` requires optional `STREMIO_AUTH_KEY`; verify read access first, and only mark something watched on explicit instruction.
+Run `make check`. The unauthenticated `/mcp` endpoint should return **HTTP 401** with a `WWW-Authenticate` challenge naming `/.well-known/oauth-protected-resource/mcp`; `keymaster doctor https://YOUR_VERIFIED_API_HOST/mcp` checks the whole chain. Authenticated `tools/list` should expose **five core tools**, one more for each optional feature enabled (`title_lookup` via TMDB and `tv_open_title` via [Android TV](/docs/tv-remote)), or **seven with both**. Verify the private Stremio manifest advertises `catalog` without streams. Create a temporary catalog, then delete it after confirming the original streaming add-ons remain installed. `watch_history` requires optional `STREMIO_AUTH_KEY`; verify read access first, and only mark something watched on explicit instruction.
 
 Stremio may cache both rows and manifests, so a refresh or restart can be necessary. The Stremio account API is not a stable public third-party interface; see [Architecture & security](/docs/architecture).
 

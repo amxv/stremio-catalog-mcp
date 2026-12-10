@@ -27,7 +27,7 @@ If you already self-host Stremio Catalog MCP, **do not redeploy the whole servic
 | Functional test | Stremio shows the **requested movie/series details**, without starting playback |
 | Cleanup | ADB disconnected; no permanent Mac/TV connection, polling daemon, or agent process |
 
-**There are two separate codes:** an optional **ADB wireless debugging pairing code** (used once to authorize your laptop to the TV), and an **eight-digit companion pairing code** (used later in `/tv/setup`). Neither is your private `MCP_API_KEY`, `TV_SETUP_KEY`, or Firebase service-account key.
+**There are two separate codes:** an optional **ADB wireless debugging pairing code** (used once to authorize your laptop to the TV), and an **eight-digit companion pairing code** (used later in `/tv/setup`). Neither is your `TV_SETUP_KEY` or Firebase service-account key.
 
 ## How it works
 
@@ -127,7 +127,7 @@ The script creates an **offline private key file** on your machine. Keep it priv
 
 ## 2. Opt in on the user's Vercel Go API project
 
-**Do this only if the user wants TV control.** The default five-tool MCP needs none of these variables. Use the **already configured Go API Vercel project**, with its existing MCP key, Redis REST credentials, and Stremio settings. Do not create another Vercel API project, change the docs-site project, replace existing secrets, or require the user to reconfigure Stremio.
+**Do this only if the user wants TV control.** The default five-tool MCP needs none of these variables. Use the **already configured Go API Vercel project**, with its existing keymaster settings, Redis REST credentials, and Stremio settings. Do not create another Vercel API project, change the docs-site project, replace existing secrets, or require the user to reconfigure Stremio.
 
 From the **repository root**, confirm which Vercel project you are about to change:
 
@@ -139,7 +139,7 @@ vercel link --yes --project YOUR_EXISTING_GO_API_PROJECT
 cat .vercel/project.json  # Project metadata only; never display private env values.
 ```
 
-For a newly self-hosted installation, first finish the [core Vercel + Upstash deployment](/docs/deployment). If the API is running on a protected Vercel **Preview** URL, note that Vercel Authentication may prevent the Android TV from reaching its endpoints. Use the existing public **production HTTPS API origin** (custom domain or Vercel production URL); `/mcp?key=...` is a private *ChatGPT connector* URL, **not** the origin to enter on the TV.
+For a newly self-hosted installation, first finish the [core Vercel + Upstash deployment](/docs/deployment). If the API is running on a protected Vercel **Preview** URL, note that Vercel Authentication may prevent the Android TV from reaching its endpoints. Use the existing public **production HTTPS API origin** (custom domain or Vercel production URL); `/mcp` is the *MCP connector* URL, **not** the origin to enter on the TV.
 
 Set these **production server-side** environment variables on the linked **Go API project** (not the docs site):
 
@@ -166,7 +166,7 @@ printf '%s' "$FCM_PROJECT_ID" | vercel env add FCM_PROJECT_ID \
 vercel env add FCM_SERVICE_ACCOUNT_JSON \
   --environment production --sensitive --yes < "$FCM_KEY_FILE"
 
-# Create a separate private web-setup credential, not the MCP key.
+# Create a separate private web-setup credential.
 umask 077
 mkdir -p "$HOME/.config/stremio-tv-fcm"
 TV_SETUP_KEY_FILE="$HOME/.config/stremio-tv-fcm/tv-setup-key"
@@ -261,7 +261,7 @@ adb -s "$ADB_SERIAL" shell am start \
   --es server_url https://YOUR_PUBLIC_API_ORIGIN
 ```
 
-**Never** enter the private `/mcp?key=...` URL or `STREMIO_FEED_TOKEN` on the TV; the app requires neither. Focus **Start pairing** with the remote and select it. An agent with ADB permission can inspect the screen's accessibility text without taking screenshots or using OCR:
+**Never** enter `STREMIO_FEED_TOKEN` on the TV; the app requires neither. Focus **Start pairing** with the remote and select it. An agent with ADB permission can inspect the screen's accessibility text without taking screenshots or using OCR:
 
 ```bash
 adb -s "$ADB_SERIAL" shell uiautomator dump /sdcard/tv-setup.xml

@@ -15,13 +15,13 @@ import (
 	"golang.org/x/term"
 )
 
-// These are only the two generated application connection keys, not the
-// Upstash Developer key, Redis REST token, or Stremio account session key.
+// This is only the generated Stremio feed token, not the Upstash Developer
+// key, Redis REST token, or Stremio account session key. MCP clients sign in
+// through keymaster, so there is no MCP connection key.
 type connectionKeys struct {
 	Project    string `json:"project"`
 	DatabaseID string `json:"database_id"`
 	BaseURL    string `json:"base_url"`
-	MCPKey     string `json:"mcp_api_key"`
 	StremioKey string `json:"stremio_feed_token"`
 }
 
@@ -55,7 +55,7 @@ func loadKeys(root string) (connectionKeys, bool, error) {
 	if err := json.Unmarshal(data, &keys); err != nil {
 		return connectionKeys{}, false, err
 	}
-	if keys.Project == "" || keys.DatabaseID == "" || keys.BaseURL == "" || len(keys.MCPKey) < 32 || len(keys.StremioKey) < 32 {
+	if keys.Project == "" || keys.DatabaseID == "" || keys.BaseURL == "" || len(keys.StremioKey) < 32 {
 		return connectionKeys{}, false, errors.New("private setup credentials are incomplete")
 	}
 	return keys, true, nil
@@ -163,5 +163,5 @@ func copyURL(value string) error {
 }
 
 func mcpURL(keys connectionKeys) string {
-	return strings.TrimRight(keys.BaseURL, "/") + "/mcp?key=" + keys.MCPKey
+	return strings.TrimRight(keys.BaseURL, "/") + "/mcp"
 }

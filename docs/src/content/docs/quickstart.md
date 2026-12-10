@@ -43,19 +43,13 @@ Your agent may need you to:
 
 For sharing keys, tokens, and other sensitive setup values with your agent, we recommend **[Fidelius](https://fidelius.ashray.xyz/)**. It is optional; use another trusted secret-sharing method if you prefer. **Never paste a secret into a public issue or repo.**
 
-The full MCP URL looks like this:
+MCP sign-in uses OAuth through your own **keymaster** authorization server, so pass `--keymaster-issuer https://YOUR-KEYMASTER-HOST` to the setup helper and add the MCP URL to keymaster's `KEYMASTER_RESOURCES_JSON`. The MCP URL looks like this and contains no secret:
 
 ```text
-https://YOUR-VERCEL-PROJECT.vercel.app/mcp?key=YOUR_PRIVATE_KEY
+https://YOUR-VERCEL-PROJECT.vercel.app/mcp
 ```
 
-The `key` value is generated for your deployment. **Do not use the public documentation website URL.** If you need to copy your private URL again, have your agent run:
-
-```bash
-go run ./cmd/setup --copy-url
-```
-
-The helper puts the URL directly on your clipboard without printing the secret.
+**Do not use the public documentation website URL.** To copy it again, have your agent run `go run ./cmd/setup --copy-url`.
 
 ## 3. Add the MCP in ChatGPT
 
@@ -63,10 +57,11 @@ This is the part you do yourself:
 
 1. Open ChatGPT **Plugins**.
 2. Click **Create custom MCP server**.
-3. Paste the full MCP URL from your clipboard, including `?key=...`.
-4. Select **No authentication**, choose a name (for example, *Stremio Catalog*), and click **Add as plugin**.
+3. Paste the MCP URL from your clipboard.
+4. Select **OAuth**, choose a name (for example, *Stremio Catalog*), and click **Add as plugin**.
+5. Sign in on your keymaster page with your passkey and approve the connection.
 
-Select *No authentication* because the URL already carries an API key; a separate OAuth sign-in is not needed. **The URL is still a secret.** UI labels may vary slightly by ChatGPT version.
+In Claude, add a custom connector with the same URL and leave the OAuth client ID and secret empty. UI labels may vary slightly by version.
 
 ## 4. Send your first recommendations
 
