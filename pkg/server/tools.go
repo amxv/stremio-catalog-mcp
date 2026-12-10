@@ -90,15 +90,12 @@ func makeServer() *mcp.Server { return serverFor(runtimeFromEnv()) }
 
 // catalogTool centralizes the MCP metadata contract. These annotations are
 // advisory discovery hints, not authorization controls: catalog write tools
-// still modify state and require the configured MCP API key.
+// still modify state and require keymaster OAuth.
 func catalogTool(name, description string) *mcp.Tool {
 	return &mcp.Tool{
 		Name:        name,
 		Description: description,
-		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint: true,
-			// Do not set OpenWorldHint on any tool.
-		},
+		Annotations: toolAnnotations(),
 	}
 }
 
@@ -156,4 +153,13 @@ func serverFor(rt Runtime) *mcp.Server {
 			})
 	}
 	return s
+}
+
+// toolAnnotations marks a tool read-only, non-destructive and closed-world.
+// MCP treats an omitted destructiveHint or openWorldHint as true, so both are
+// set to false explicitly. The hints are client discovery metadata, not
+// permissions.
+func toolAnnotations() *mcp.ToolAnnotations {
+	destructive, openWorld := false, false
+	return &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &destructive, OpenWorldHint: &openWorld}
 }

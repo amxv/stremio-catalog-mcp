@@ -55,8 +55,8 @@ func TestMCPToolAnnotations(t *testing.T) {
 			if err := json.Unmarshal(tool.Annotations["readOnlyHint"], &readOnly); err != nil || !readOnly {
 				t.Fatalf("tool %q must advertise readOnlyHint=true: %s (error: %v)", tool.Name, tool.Annotations["readOnlyHint"], err)
 			}
-			if _, present := tool.Annotations["openWorldHint"]; present {
-				t.Fatalf("tool %q must omit openWorldHint, not set it to false", tool.Name)
+			if string(tool.Annotations["openWorldHint"]) != "false" || string(tool.Annotations["destructiveHint"]) != "false" {
+				t.Fatalf("tool %q must set openWorldHint and destructiveHint to false: %v", tool.Name, tool.Annotations)
 			}
 			if tool.Name == "home_layout_update" || tool.Name == "catalogs_update" || tool.Name == "catalogs_get" || tool.Name == "watch_history" {
 				var input struct {
@@ -145,8 +145,8 @@ func TestOptionalTVToolsRequireExplicitFlag(t *testing.T) {
 				if string(tool.Annotations["readOnlyHint"]) != "true" {
 					t.Errorf("%s missing readonly hint", tool.Name)
 				}
-				if _, ok := tool.Annotations["openWorldHint"]; ok {
-					t.Errorf("%s sets open-world hint", tool.Name)
+				if string(tool.Annotations["openWorldHint"]) != "false" || string(tool.Annotations["destructiveHint"]) != "false" {
+					t.Errorf("%s must set openWorldHint and destructiveHint to false", tool.Name)
 				}
 				if strings.HasPrefix(tool.Name, "tv_") {
 					if tool.Name != "tv_open_title" {
@@ -240,8 +240,8 @@ func TestOptionalTitleLookupToolRequiresTMDBCredential(t *testing.T) {
 				if string(tool.Annotations["readOnlyHint"]) != "true" {
 					t.Error("IMDb lookup must be read-only")
 				}
-				if _, exists := tool.Annotations["openWorldHint"]; exists {
-					t.Error("IMDb lookup must omit openWorldHint")
+				if string(tool.Annotations["openWorldHint"]) != "false" {
+					t.Error("IMDb lookup must set openWorldHint to false")
 				}
 				if len(tool.InputSchema.Properties) != 1 || len(tool.InputSchema.Properties["titles"]) == 0 {
 					t.Errorf("title lookup should only request titles: %v", tool.InputSchema.Properties)
