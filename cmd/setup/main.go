@@ -384,7 +384,6 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 	} else {
 		fmt.Println("   MCP URL copied to clipboard.")
 	}
-	fmt.Printf("Add %s to keymaster's KEYMASTER_RESOURCES_JSON and redeploy keymaster.\n", mcpURL(keys))
 	fmt.Println("Setup complete. Human: ChatGPT → Plugins → Create custom MCP server → OAuth → Name → Add as plugin.")
 	if cfg.noDeploy {
 		fmt.Println("Note: production deployment was skipped; deploy before adding the MCP plugin.")

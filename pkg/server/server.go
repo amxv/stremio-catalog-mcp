@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/amxv/stremio-catalog-mcp/pkg/keymaster"
+	keymaster "github.com/amxv/keymaster/resource"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

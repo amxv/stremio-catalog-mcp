@@ -90,7 +90,7 @@ Identify the project's actual, **verified HTTPS** production domain, often `http
 | Variable | Purpose |
 | --- | --- |
 | `KEYMASTER_ISSUER` | Your keymaster authorization server origin. MCP clients sign in there. |
-| `MCP_RESOURCE_URL` | This API's MCP URL, `https://YOUR_VERIFIED_API_HOST/mcp`. Also add it to keymaster's `KEYMASTER_RESOURCES_JSON`. |
+| `MCP_RESOURCE_URL` | This API's MCP URL, `https://YOUR_VERIFIED_API_HOST/mcp`. Nothing is registered in keymaster: approving the first connection adds the server. |
 | `KEYMASTER_OWNER_SUBJECT` | The owner subject configured in keymaster. |
 | `STREMIO_FEED_TOKEN` | Different random secret for Stremio catalog reads. |
 | `UPSTASH_REDIS_REST_URL` | Redis HTTPS REST endpoint. |
@@ -157,13 +157,13 @@ Without `STREMIO_AUTH_KEY`, individual existing catalog rows can still be update
 vercel --prod --yes
 ```
 
-Check the deployment is Ready and HTTPS is valid, and that keymaster lists the MCP URL in `KEYMASTER_RESOURCES_JSON`. The MCP URL contains no secret:
+Check the deployment is Ready and HTTPS is valid. The MCP URL contains no secret:
 
 ```text
 https://YOUR_VERIFIED_API_HOST/mcp
 ```
 
-The human opens **ChatGPT → Plugins → Create custom MCP server → OAuth → Name → Add as plugin**, pastes the URL, and approves the connection on keymaster with a passkey.
+The human opens **ChatGPT → Plugins → Create custom MCP server → OAuth → Name → Add as plugin**, pastes the URL, and approves the connection on keymaster with a passkey. The first approval is marked **New server** and also adds the server to keymaster.
 
 ## Verify and troubleshoot
 

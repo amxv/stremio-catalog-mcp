@@ -43,7 +43,7 @@ Your agent may need you to:
 
 For sharing keys, tokens, and other sensitive setup values with your agent, we recommend **[Fidelius](https://fidelius.ashray.xyz/)**. It is optional; use another trusted secret-sharing method if you prefer. **Never paste a secret into a public issue or repo.**
 
-MCP sign-in uses OAuth through your own **keymaster** authorization server, so pass `--keymaster-issuer https://YOUR-KEYMASTER-HOST` to the setup helper and add the MCP URL to keymaster's `KEYMASTER_RESOURCES_JSON`. The MCP URL looks like this and contains no secret:
+MCP sign-in uses OAuth through your own **keymaster** authorization server, so pass `--keymaster-issuer https://YOUR-KEYMASTER-HOST` to the setup helper. Nothing needs registering in keymaster: the first connection asks you to approve this new server. The MCP URL looks like this and contains no secret:
 
 ```text
 https://YOUR-VERCEL-PROJECT.vercel.app/mcp

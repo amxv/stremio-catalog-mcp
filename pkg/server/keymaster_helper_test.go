@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/amxv/stremio-catalog-mcp/pkg/keymaster"
+	keymaster "github.com/amxv/keymaster/resource"
 )
 
 const testResource = "https://stremio-catalog-mcp.vercel.app/mcp"
