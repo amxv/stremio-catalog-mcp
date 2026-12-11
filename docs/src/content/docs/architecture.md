@@ -56,7 +56,7 @@ This is **not** a transaction across multiple Stremio devices. Changes made simu
 
 ## Security model
 
-- `KEYMASTER_ISSUER`, `MCP_RESOURCE_URL`, `KEYMASTER_OWNER_SUBJECT`: public keymaster OAuth settings. MCP clients sign in through keymaster; each request carries a one-hour access token for this URL only, verified offline against keymaster's published keys.
+- `KEYMASTER_URL` and `MCP_RESOURCE_URL`: public keymaster OAuth settings. MCP clients sign in through keymaster; each request carries a one-hour access token for this URL only, verified offline against keymaster's published keys.
 - `STREMIO_FEED_TOKEN`: separate read-only feed token embedded in Stremio's catalog URL; anyone with that URL can read the catalog contents, not modify them through MCP.
 - Redis REST credentials: private Vercel production variables; the server accepts existing Upstash-compatible HTTPS Redis REST endpoints, not arbitrary Redis TCP URLs. Durable state isn't tied to a Vercel function instance.
 - `STREMIO_AUTH_KEY`: sensitive Stremio session, used only for the account API and never returned through MCP tools.

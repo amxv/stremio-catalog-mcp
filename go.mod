@@ -3,7 +3,7 @@ module github.com/amxv/stremio-catalog-mcp
 go 1.26.0
 
 require (
-	github.com/amxv/keymaster v0.1.0
+	github.com/amxv/keymaster v0.2.0
 	github.com/longbridgeapp/opencc v0.3.13
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	golang.org/x/oauth2 v0.35.0

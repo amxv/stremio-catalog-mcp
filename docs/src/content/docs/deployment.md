@@ -89,9 +89,8 @@ Identify the project's actual, **verified HTTPS** production domain, often `http
 
 | Variable | Purpose |
 | --- | --- |
-| `KEYMASTER_ISSUER` | Your keymaster authorization server origin. MCP clients sign in there. |
+| `KEYMASTER_URL` | Your keymaster authorization server origin. MCP clients sign in there. |
 | `MCP_RESOURCE_URL` | This API's MCP URL, `https://YOUR_VERIFIED_API_HOST/mcp`. Nothing is registered in keymaster: approving the first connection adds the server. |
-| `KEYMASTER_OWNER_SUBJECT` | The owner subject configured in keymaster. |
 | `STREMIO_FEED_TOKEN` | Different random secret for Stremio catalog reads. |
 | `UPSTASH_REDIS_REST_URL` | Redis HTTPS REST endpoint. |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis REST bearer token. |
@@ -106,9 +105,8 @@ vercel env add UPSTASH_REDIS_REST_URL --environment production --sensitive --yes
 vercel env add UPSTASH_REDIS_REST_TOKEN --environment production --sensitive --yes < /private/secrets/REDIS_REST_TOKEN
 vercel env add STREMIO_FEED_TOKEN --environment production --sensitive --yes < /private/secrets/STREMIO_FEED_TOKEN
 printf '%s' 'https://YOUR_VERIFIED_API_HOST' | vercel env add PUBLIC_BASE_URL --environment production --no-sensitive --yes
-printf '%s' 'https://YOUR_KEYMASTER_HOST' | vercel env add KEYMASTER_ISSUER --environment production --no-sensitive --yes
+printf '%s' 'https://YOUR_KEYMASTER_HOST' | vercel env add KEYMASTER_URL --environment production --no-sensitive --yes
 printf '%s' 'https://YOUR_VERIFIED_API_HOST/mcp' | vercel env add MCP_RESOURCE_URL --environment production --no-sensitive --yes
-printf '%s' 'owner' | vercel env add KEYMASTER_OWNER_SUBJECT --environment production --no-sensitive --yes
 ```
 
 Generate and secure the files before those commands. `vercel env ls production` lets an agent see which variables already exist; **do not overwrite production secrets automatically**. Never reuse the Upstash REST token as the feed token.

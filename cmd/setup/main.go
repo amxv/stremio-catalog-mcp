@@ -35,8 +35,7 @@ type settings struct {
 	copyOnly              bool
 	noGit                 bool
 	noDeploy              bool
-	keymasterIssuer       string
-	keymasterOwner        string
+	keymasterURL          string
 }
 
 var simpleName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
@@ -65,8 +64,7 @@ func parseSettings(args []string, root string) (settings, error) {
 	f.BoolVar(&cfg.copyOnly, "copy-url", false, "copy the saved authenticated MCP URL to the clipboard")
 	f.BoolVar(&cfg.noGit, "no-git-connect", false, "skip connecting GitHub for future deployments")
 	f.BoolVar(&cfg.noDeploy, "no-deploy", false, "configure services and secrets but skip the initial production deployment")
-	f.StringVar(&cfg.keymasterIssuer, "keymaster-issuer", "", "your keymaster authorization server origin, for example https://api.keymaster.example.com")
-	f.StringVar(&cfg.keymasterOwner, "keymaster-owner", "owner", "the owner subject configured in keymaster")
+	f.StringVar(&cfg.keymasterURL, "keymaster-url", "", "your keymaster, for example https://api.keymaster.example.com (KEYMASTER_URL)")
 	if err := f.Parse(args); err != nil {
 		return settings{}, err
 	}
@@ -115,11 +113,8 @@ func parseSettings(args []string, root string) (settings, error) {
 	if err := validateBaseURL(cfg.baseURL); err != nil {
 		return settings{}, err
 	}
-	if err := validateBaseURL(cfg.keymasterIssuer); err != nil {
-		return settings{}, errors.New("--keymaster-issuer must be your keymaster HTTPS origin")
-	}
-	if cfg.keymasterOwner == "" || strings.ContainsAny(cfg.keymasterOwner, " \t\r\n,") {
-		return settings{}, errors.New("--keymaster-owner must be the owner subject configured in keymaster")
+	if err := validateBaseURL(cfg.keymasterURL); err != nil {
+		return settings{}, errors.New("--keymaster-url must be your keymaster HTTPS origin")
 	}
 	return cfg, nil
 }
@@ -141,7 +136,7 @@ func printPlan(c settings) {
 	} else {
 		fmt.Printf("  Upstash Redis: %s, FREE, %s, TLS on, eviction off\n", c.database, c.region)
 	}
-	fmt.Printf("  MCP sign-in: OAuth through keymaster at %s (owner %s)\n", c.keymasterIssuer, c.keymasterOwner)
+	fmt.Printf("  MCP sign-in: OAuth through keymaster at %s\n", c.keymasterURL)
 	fmt.Println("  Secrets: Stremio feed token, private Redis REST credentials")
 	if c.stremioBrowser || c.stremioBrowserSession != "" {
 		fmt.Println("  Stremio: human logs in through Agent Browser; agent captures session privately")
@@ -330,9 +325,8 @@ func provisionWithRedis(ctx context.Context, root string, cfg settings, makeUpst
 		value  string
 		secret bool
 	}{
-		{"KEYMASTER_ISSUER", cfg.keymasterIssuer, false},
+		{"KEYMASTER_URL", cfg.keymasterURL, false},
 		{"MCP_RESOURCE_URL", mcpURL(keys), false},
-		{"KEYMASTER_OWNER_SUBJECT", cfg.keymasterOwner, false},
 		{"STREMIO_FEED_TOKEN", keys.StremioKey, true},
 		{"UPSTASH_REDIS_REST_URL", restURL, true},
 		{"UPSTASH_REDIS_REST_TOKEN", restToken, true},
